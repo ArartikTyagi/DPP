@@ -1,0 +1,7 @@
+Docker 
+docker compose up --build
+docker compose up --build
+
+mvn clean install
+dockercompose down -v
+docker compose up --build

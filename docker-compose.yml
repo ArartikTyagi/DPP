@@ -1,0 +1,76 @@
+version: '3.8'
+
+# ============================================================
+# Digital Product Passport - Docker Compose
+# 
+# Starts the full stack:
+#   - PostgreSQL database
+#   - DPP Spring Boot application
+#
+# Usage:
+#   docker-compose up -d          → Start all services
+#   docker-compose logs -f app    → Follow app logs
+#   docker-compose down           → Stop all services
+#   docker-compose down -v        → Stop + delete database
+# ============================================================
+
+services:
+
+  # ---- PostgreSQL Database ----
+  postgres:
+    image: postgres:15-alpine
+    container_name: dpp-postgres
+    environment:
+      POSTGRES_DB: dpp_db
+      POSTGRES_USER: dpp_user
+      POSTGRES_PASSWORD: dpp_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dpp_user -d dpp_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - dpp-network
+
+  # ---- Spring Boot Application ----
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: dpp-app
+    ports:
+      - "8080:8080"
+    environment:
+      # Database
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/dpp_db
+      SPRING_DATASOURCE_USERNAME: dpp_user
+      SPRING_DATASOURCE_PASSWORD: dpp_password
+      # JWT
+      APP_JWT_SECRET: dpp-super-secret-key-change-in-production-use-256-bits-minimum
+      APP_JWT_EXPIRATION_MS: 86400000
+      # Blockchain (simulation mode by default)
+      BLOCKCHAIN_ENABLED: "false"
+      BLOCKCHAIN_RPC_URL: https://rpc-mumbai.maticvigil.com/
+      # QR
+      QR_BASE_VERIFY_URL: http://localhost:8080/api/verify
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./keystore:/app/keystore
+      - ./qr-codes:/app/qr-codes
+    networks:
+      - dpp-network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+
+networks:
+  dpp-network:
+    driver: bridge
